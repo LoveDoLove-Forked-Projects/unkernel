@@ -55,7 +55,7 @@ import { isZeroBlock, kwsparseHeader, type KwsparseImage } from "./kwsparse.ts";
 
 export const IRQ_BLOCK = 3;
 
-export const OP_READ = 0, OP_WRITE = 1, OP_FLUSH = 2, OP_DISCARD = 3, OP_WRITE_ZEROES = 4;
+const OP_READ = 0, OP_WRITE = 1, OP_FLUSH = 2, OP_DISCARD = 3, OP_WRITE_ZEROES = 4;
 export const F_RO = 1, F_FLUSH = 2, F_DISCARD = 4, F_WRITE_ZEROES = 8;
 /** Reads may be submitted on any CPU (BlockDevice.directRead; kwblk.c, KWBLK_F_ANY_CPU). */
 export const F_ANY_CPU = 16;
@@ -67,7 +67,7 @@ export const MAX_DEVS = 16;
 
 // struct kwblk_req (packed): dev u32 @0, op u32 @4, sector u64 @8, bytes u64 @16,
 // nr_segs u32 @24, status s32 @28, segs[] {addr u64, len u64} @32.
-export const REQ_STATUS = 28, REQ_SEGS = 32;
+const REQ_STATUS = 28, REQ_SEGS = 32;
 
 /** A result that is either ready now or arrives later. */
 export type MaybePromise<T> = T | Promise<T>;
@@ -102,7 +102,7 @@ export interface BlockDevice {
 	readonly flushSeq?: number;
 	/** Resolves once a flush issued after the `after`-th one has completed successfully. */
 	whenFlushed?(after: number): Promise<void>;
-	/** A save in flight, if any (CowDisk; FileDisk: its flushes): requestSync() waits for it when the kernel is not running. */
+	/** A save in flight, if any (CowDisk): requestSync() waits for it when the kernel is not running. */
 	readonly saving?: Promise<void> | null;
 	/**
 	 * How another thread of this process can read the disk synchronously
@@ -396,8 +396,7 @@ export class BlockHost {
 /**
  * Counts flushes: flushSeq is the number of flushes issued, and
  * whenFlushed(n) resolves once a flush issued after the n-th one has
- * completed successfully. A completed flush covers every flush issued
- * before it, so done() ignores an older one that completes later.
+ * completed successfully. Flushes of one disk complete in order.
  */
 export class FlushTracker {
 	flushSeq = 0;

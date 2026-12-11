@@ -38,8 +38,7 @@ function fileStamp(fd: number): string {
 }
 
 /**
- * A disk image file, read and written in place (synchronous pread/pwrite,
- * asynchronous flushes).
+ * A disk image file, read and written in place (synchronous pread/pwrite).
  *
  * Snapshots: a writable image's write generation lives in a sidecar file,
  * `<image>.kwsnap` ({"uid", "gen"}), created by the first snapshot that
@@ -57,8 +56,6 @@ export class FileDisk implements BlockDevice {
 	/** Writable: flushes reach the file (Kernel.requestSync waits for them). */
 	readonly persistent: boolean;
 	flushes: FlushTracker = new FlushTracker();
-	/** The flushes in flight, if any: Instance.settled() and requestSync() wait for them, so close() does not race them. */
-	saving: Promise<void> | null = null;
 	/** Write generation (snapshotState), and the sidecar's id once a snapshot created it. */
 	gen = 0;
 	uid?: string;
@@ -106,9 +103,7 @@ export class FileDisk implements BlockDevice {
 	/** Sync the image, store the generation in the sidecar (created now if needed). */
 	snapshotSeal(): { state: DiskSnapshotState; done: Promise<void> } {
 		if (!this.readOnly) {
-			const seq = this.flushes.begin();
-			fs.fdatasyncSync(this.fd);
-			this.flushes.done(seq);
+			this.flush();
 			this.uid ??= randomBytes(16).toString("hex");
 			this.#writeSidecar(this.gen);
 			this.#sealed = true;
@@ -151,14 +146,10 @@ export class FileDisk implements BlockDevice {
 		}
 	}
 
-	flush(): Promise<void> {
+	flush(): void {
 		const seq = this.flushes.begin();
-		const p = new Promise<void>((resolve, reject) => fs.fdatasync(this.fd, (e) => (e ? reject(e) : resolve()))).then(() => this.flushes.done(seq));
-		const all: Promise<void> = Promise.all([this.saving, p.catch(() => {})]).then(() => {
-			if (this.saving === all) this.saving = null;
-		});
-		this.saving = all;
-		return p;
+		fs.fdatasyncSync(this.fd);
+		this.flushes.done(seq);
 	}
 
 	close(): void {
